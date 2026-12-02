@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     embedding_model: str = "text-embedding-3-small"
     # Chat model used for structured triage generation.
     triage_model: str = "gpt-5.4-mini"
+    # Chat model that decides duplicate / related / unrelated for each
+    # vector-search candidate.
+    duplicate_check_model: str = "gpt-5.4-mini"
 
     model_config = SettingsConfigDict(
         env_file=".env",

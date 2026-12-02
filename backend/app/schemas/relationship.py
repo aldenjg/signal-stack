@@ -27,6 +27,9 @@ class RelationshipRead(BaseModel):
     similarity_score: float
     relationship_type: RelationshipType
     confirmed_by_user: bool
+    # Model that decided the suggestion and why; null if suggested on score alone.
+    ai_model: str | None = None
+    ai_reason: str | None = None
     created_at: datetime
 
 

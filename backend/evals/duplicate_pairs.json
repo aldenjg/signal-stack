@@ -1,0 +1,308 @@
+{
+  "description": "Hand-labeled incident pairs for evaluating duplicate detection. Labels: duplicate = same underlying incident/root cause (should be merged); related = shared dependency or subsystem that would help the investigation, but a different issue; unrelated = no useful connection. Includes hard negatives (shared service or error wording, different cause) and hard positives (same cause, different wording or reporting service).",
+  "incidents": [
+    {
+      "key": "pay-stripe-timeout-1",
+      "title": "Checkout API returning 500 errors",
+      "service_name": "payments-api",
+      "environment": "production",
+      "severity": "high",
+      "description": "Checkout requests are failing with HTTP 500 for a large share of users since 14:05 UTC.",
+      "logs": "ERROR create_payment_intent failed: TimeoutError: request to Stripe API exceeded 10s (attempt 3/3)",
+      "stack_trace": "File \"app/checkout.py\", line 84, in create_payment_intent\n  intent = stripe.PaymentIntent.create(**params)\nTimeoutError: request to Stripe API exceeded 10s"
+    },
+    {
+      "key": "pay-stripe-timeout-2",
+      "title": "Users unable to complete payments",
+      "service_name": "payments-api",
+      "environment": "production",
+      "severity": "critical",
+      "description": "Support is getting tickets that the pay button spins forever and then shows 'something went wrong'.",
+      "logs": "WARN payment provider request timed out after retries; returning 500 to client"
+    },
+    {
+      "key": "pay-stripe-timeout-3",
+      "title": "Spike in failed card charges in EU region",
+      "service_name": "payments-api",
+      "environment": "production",
+      "severity": "high",
+      "description": "Charge failure rate went from 0.5% to 18% in eu-west-1. Started around 14:00 UTC.",
+      "logs": "stripe.error.APIConnectionError: Request to Stripe timed out. Network error: ReadTimeout"
+    },
+    {
+      "key": "pay-webhook-signature",
+      "title": "Stripe webhooks rejected with 400",
+      "service_name": "payments-api",
+      "environment": "production",
+      "severity": "medium",
+      "description": "Order status not updating after payment because incoming webhooks are rejected. Webhook signing secret was rotated yesterday.",
+      "logs": "stripe.error.SignatureVerificationError: No signatures found matching the expected signature for payload"
+    },
+    {
+      "key": "pay-jpy-rounding",
+      "title": "Invoice totals off by one unit for JPY orders",
+      "service_name": "payments-api",
+      "environment": "production",
+      "severity": "low",
+      "description": "Customers paying in JPY see invoice totals that differ by 1 yen from the cart total. Zero-decimal currency is being multiplied by 100.",
+      "logs": "invoice_total=10001 cart_total=10000 currency=JPY"
+    },
+    {
+      "key": "db-pool-exhausted-1",
+      "title": "Database connection pool exhausted",
+      "service_name": "orders-api",
+      "environment": "production",
+      "severity": "high",
+      "description": "Orders API requests are hanging and then failing during peak traffic.",
+      "logs": "sqlalchemy.exc.TimeoutError: QueuePool limit of size 20 overflow 10 reached, connection timed out, timeout 30.00",
+      "stack_trace": "File \"orders/repository.py\", line 41, in get_order\n  with engine.connect() as conn:\nsqlalchemy.exc.TimeoutError: QueuePool limit of size 20 overflow 10 reached"
+    },
+    {
+      "key": "db-pool-exhausted-2",
+      "title": "Orders API slow and timing out during flash sale",
+      "service_name": "orders-api",
+      "environment": "production",
+      "severity": "critical",
+      "description": "p99 latency above 30s on /orders during the flash sale. Many 503s at the load balancer.",
+      "logs": "QueuePool limit of size 20 overflow 10 reached, connection timed out"
+    },
+    {
+      "key": "db-too-many-clients",
+      "title": "Inventory service cannot get database connections",
+      "service_name": "inventory-service",
+      "environment": "production",
+      "severity": "high",
+      "description": "Inventory updates failing. Shares the main Postgres cluster with orders-api.",
+      "logs": "psycopg.OperationalError: connection failed: FATAL: sorry, too many clients already"
+    },
+    {
+      "key": "db-migration-lock",
+      "title": "Deploy stuck on database migration",
+      "service_name": "orders-api",
+      "environment": "production",
+      "severity": "medium",
+      "description": "The release pipeline is blocked because the Alembic migration that adds an index to the orders table cannot acquire a lock.",
+      "logs": "psycopg.errors.LockNotAvailable: canceling statement due to lock timeout\nalembic upgrade head failed"
+    },
+    {
+      "key": "fe-profile-undefined-1",
+      "title": "TypeError: Cannot read properties of undefined (reading 'id')",
+      "service_name": "web-frontend",
+      "environment": "production",
+      "severity": "high",
+      "description": "Error tracker shows a new high-volume error on the profile page after release 2024.11.3.",
+      "stack_trace": "TypeError: Cannot read properties of undefined (reading 'id')\n    at ProfilePage (ProfilePage.tsx:42:18)\n    at renderWithHooks (react-dom.development.js:16305:18)"
+    },
+    {
+      "key": "fe-profile-undefined-2",
+      "title": "Profile page blank for newly registered users",
+      "service_name": "web-frontend",
+      "environment": "production",
+      "severity": "high",
+      "description": "Users who signed up today see a completely blank page when opening their profile. Older accounts are fine; new accounts have no organization yet.",
+      "logs": "Uncaught TypeError: Cannot read properties of undefined (reading 'id') at ProfilePage.tsx:42"
+    },
+    {
+      "key": "fe-cart-undefined",
+      "title": "Cart crashes when last item is removed",
+      "service_name": "web-frontend",
+      "environment": "production",
+      "severity": "medium",
+      "description": "Removing the final item from the cart crashes the cart drawer.",
+      "stack_trace": "TypeError: Cannot read properties of undefined (reading 'price')\n    at CartSummary (CartSummary.tsx:88:31)"
+    },
+    {
+      "key": "fe-chunk-load",
+      "title": "ChunkLoadError after deploy",
+      "service_name": "web-frontend",
+      "environment": "production",
+      "severity": "medium",
+      "description": "Users with the app open during the deploy get an error when navigating to a lazily loaded route.",
+      "logs": "ChunkLoadError: Loading chunk 412 failed. (missing: https://cdn.example.com/assets/412.a8f3c.js)"
+    },
+    {
+      "key": "auth-jwt-expired-1",
+      "title": "Users logged out every few minutes",
+      "service_name": "auth-service",
+      "environment": "production",
+      "severity": "high",
+      "description": "Since this morning's config change, users are being logged out roughly every 5 minutes. ACCESS_TOKEN_TTL appears to have been set to 300 seconds instead of 3600.",
+      "logs": "jwt.exceptions.ExpiredSignatureError: Signature has expired"
+    },
+    {
+      "key": "auth-jwt-expired-2",
+      "title": "Mobile app session expires immediately after login",
+      "service_name": "mobile-api",
+      "environment": "production",
+      "severity": "high",
+      "description": "iOS and Android users must log in again after a few minutes. mobile-api forwards tokens to auth-service for validation.",
+      "logs": "401 Unauthorized from auth-service /validate: token expired"
+    },
+    {
+      "key": "auth-clock-skew",
+      "title": "Intermittent 401s on login from one region",
+      "service_name": "auth-service",
+      "environment": "production",
+      "severity": "medium",
+      "description": "Only requests served by ap-south-1 nodes fail. One node's clock is 90 seconds ahead (NTP not syncing).",
+      "logs": "jwt.exceptions.ImmatureSignatureError: The token is not yet valid (iat)"
+    },
+    {
+      "key": "auth-google-sso",
+      "title": "Google SSO login fails",
+      "service_name": "auth-service",
+      "environment": "production",
+      "severity": "high",
+      "description": "Clicking 'Sign in with Google' returns an error page. The OAuth client may have been deleted in the Google Cloud console.",
+      "logs": "OAuth callback error: invalid_client - The OAuth client was not found."
+    },
+    {
+      "key": "infra-disk-full-1",
+      "title": "Log volume full on worker nodes",
+      "service_name": "kubernetes-cluster",
+      "environment": "production",
+      "severity": "high",
+      "description": "Node disk usage on the worker pool hit 100%. Debug logging was left enabled on a chatty service.",
+      "logs": "kubelet: eviction manager: attempting to reclaim ephemeral-storage\nwrite /var/log/containers/app.log: no space left on device"
+    },
+    {
+      "key": "infra-disk-full-2",
+      "title": "Background export jobs failing",
+      "service_name": "jobs-worker",
+      "environment": "production",
+      "severity": "medium",
+      "description": "CSV export jobs fail partway through. Worker node disks are at 100%.",
+      "logs": "OSError: [Errno 28] No space left on device: '/tmp/export_8812.csv'"
+    },
+    {
+      "key": "infra-oom-1",
+      "title": "Search pods restarting repeatedly",
+      "service_name": "search-service",
+      "environment": "production",
+      "severity": "high",
+      "description": "search-service pods are in CrashLoopBackOff after the new ranking model was rolled out. Memory climbs to the limit within minutes.",
+      "logs": "Last State: Terminated  Reason: OOMKilled  Exit Code: 137"
+    },
+    {
+      "key": "infra-oom-2",
+      "title": "Search results intermittently return 502",
+      "service_name": "api-gateway",
+      "environment": "production",
+      "severity": "high",
+      "description": "About a third of search requests fail with 502 Bad Gateway. Upstream search pods appear to be restarting.",
+      "logs": "upstream connect error or disconnect/reset before headers. reset reason: connection termination (upstream: search-service)"
+    },
+    {
+      "key": "infra-cert-expired-1",
+      "title": "TLS certificate expired on public API domain",
+      "service_name": "api-gateway",
+      "environment": "production",
+      "severity": "critical",
+      "description": "Browsers show a certificate warning for api.example.com. Auto-renewal job failed silently last month.",
+      "logs": "x509: certificate has expired or is not yet valid: current time 2024-12-01T00:03:12Z is after 2024-12-01T00:00:00Z"
+    },
+    {
+      "key": "infra-cert-expired-2",
+      "title": "Partner integrations failing SSL handshake",
+      "service_name": "partner-api",
+      "environment": "production",
+      "severity": "high",
+      "description": "All partner callbacks to our API started failing at midnight UTC.",
+      "logs": "requests.exceptions.SSLError: HTTPSConnectionPool(host='api.example.com', port=443): certificate verify failed: certificate has expired"
+    },
+    {
+      "key": "notif-smtp-auth-1",
+      "title": "Password reset emails not arriving",
+      "service_name": "notification-service",
+      "environment": "production",
+      "severity": "high",
+      "description": "Users requesting password resets never receive the email. The SMTP relay password was rotated by IT.",
+      "logs": "smtplib.SMTPAuthenticationError: (535, b'5.7.8 Username and Password not accepted')"
+    },
+    {
+      "key": "notif-smtp-auth-2",
+      "title": "Order confirmation emails delayed",
+      "service_name": "notification-service",
+      "environment": "production",
+      "severity": "medium",
+      "description": "Email queue backlog growing; order confirmations are hours late.",
+      "logs": "Retrying send (attempt 7): SMTPAuthenticationError 535 5.7.8\nemail_queue_depth=48211"
+    },
+    {
+      "key": "notif-apns-token",
+      "title": "iOS push notifications not delivered",
+      "service_name": "notification-service",
+      "environment": "production",
+      "severity": "medium",
+      "description": "No iOS push notifications delivered since yesterday. The APNs signing key may have been revoked.",
+      "logs": "APNs response 403 InvalidProviderToken"
+    },
+    {
+      "key": "cache-redis-evictions-1",
+      "title": "Redis evicting keys, cache hit rate dropped",
+      "service_name": "catalog-service",
+      "environment": "production",
+      "severity": "medium",
+      "description": "Redis hit maxmemory after the product image metadata was added to cached entries. Hit rate fell from 97% to 15%.",
+      "logs": "redis: OOM command not allowed when used memory > 'maxmemory'\nevicted_keys=1832211"
+    },
+    {
+      "key": "cache-redis-evictions-2",
+      "title": "Product pages slow since this morning",
+      "service_name": "catalog-service",
+      "environment": "production",
+      "severity": "high",
+      "description": "Product detail pages take 4s+ to load. Database CPU for the catalog DB is elevated because most reads are missing the cache.",
+      "logs": "cache_miss_rate=0.85 p95_latency_ms=4210 route=/products/:id"
+    },
+    {
+      "key": "cache-redis-refused",
+      "title": "Redis connection refused in staging",
+      "service_name": "catalog-service",
+      "environment": "staging",
+      "severity": "low",
+      "description": "Catalog service in staging cannot reach Redis after the staging cluster was rebuilt.",
+      "logs": "redis.exceptions.ConnectionError: Error 111 connecting to redis:6379. Connection refused."
+    }
+  ],
+  "pairs": [
+    {"a": "pay-stripe-timeout-1", "b": "pay-stripe-timeout-2", "label": "duplicate", "note": "Same Stripe timeouts, user-facing wording."},
+    {"a": "pay-stripe-timeout-1", "b": "pay-stripe-timeout-3", "label": "duplicate", "note": "Same Stripe timeouts, reported as charge failure rate."},
+    {"a": "pay-stripe-timeout-2", "b": "pay-stripe-timeout-3", "label": "duplicate", "note": "Same Stripe timeouts, different symptoms."},
+    {"a": "db-pool-exhausted-1", "b": "db-pool-exhausted-2", "label": "duplicate", "note": "Same QueuePool exhaustion."},
+    {"a": "fe-profile-undefined-1", "b": "fe-profile-undefined-2", "label": "duplicate", "note": "Error-tracker report vs user report of same bug."},
+    {"a": "auth-jwt-expired-1", "b": "auth-jwt-expired-2", "label": "duplicate", "note": "Same TTL misconfig, reported from mobile-api."},
+    {"a": "infra-disk-full-1", "b": "infra-disk-full-2", "label": "duplicate", "note": "Same full worker-node disks."},
+    {"a": "infra-oom-1", "b": "infra-oom-2", "label": "duplicate", "note": "Hard positive: gateway 502s are the symptom of the OOM restarts."},
+    {"a": "infra-cert-expired-1", "b": "infra-cert-expired-2", "label": "duplicate", "note": "Same expired certificate seen by partners."},
+    {"a": "notif-smtp-auth-1", "b": "notif-smtp-auth-2", "label": "duplicate", "note": "Same SMTP credential rotation."},
+    {"a": "cache-redis-evictions-1", "b": "cache-redis-evictions-2", "label": "duplicate", "note": "Hard positive: slow pages are caused by the evictions."},
+
+    {"a": "pay-stripe-timeout-1", "b": "pay-webhook-signature", "label": "related", "note": "Same provider integration, different failure."},
+    {"a": "db-pool-exhausted-1", "b": "db-too-many-clients", "label": "related", "note": "Shared Postgres cluster connection limits."},
+    {"a": "db-pool-exhausted-2", "b": "db-too-many-clients", "label": "related", "note": "Shared Postgres cluster connection limits."},
+    {"a": "auth-jwt-expired-1", "b": "auth-clock-skew", "label": "related", "note": "Both token time validation, different cause."},
+    {"a": "auth-jwt-expired-2", "b": "auth-clock-skew", "label": "related", "note": "Both token time validation, different cause."},
+    {"a": "notif-smtp-auth-1", "b": "notif-apns-token", "label": "related", "note": "Same service, both provider credential problems."},
+    {"a": "cache-redis-evictions-1", "b": "cache-redis-refused", "label": "related", "note": "Same Redis dependency, different environment and cause."},
+
+    {"a": "pay-stripe-timeout-1", "b": "pay-jpy-rounding", "label": "unrelated", "note": "Hard negative: same service, different subsystem."},
+    {"a": "db-pool-exhausted-1", "b": "db-migration-lock", "label": "unrelated", "note": "Hard negative: same service, database and 'timeout' wording."},
+    {"a": "fe-profile-undefined-1", "b": "fe-cart-undefined", "label": "unrelated", "note": "Hard negative: same error class, different component and cause."},
+    {"a": "fe-profile-undefined-2", "b": "fe-cart-undefined", "label": "unrelated", "note": "Hard negative: same error class, different component and cause."},
+    {"a": "fe-profile-undefined-1", "b": "fe-chunk-load", "label": "unrelated", "note": "Same service, different failure."},
+    {"a": "auth-jwt-expired-1", "b": "auth-google-sso", "label": "unrelated", "note": "Hard negative: same service, login wording."},
+    {"a": "infra-oom-2", "b": "infra-cert-expired-1", "label": "unrelated", "note": "Hard negative: same api-gateway service."},
+    {"a": "pay-stripe-timeout-1", "b": "db-pool-exhausted-2", "label": "unrelated", "note": "Hard negative: both timeouts and 500s."},
+    {"a": "notif-smtp-auth-1", "b": "auth-jwt-expired-1", "label": "unrelated", "note": "Hard negative: password/auth wording."},
+    {"a": "db-too-many-clients", "b": "cache-redis-refused", "label": "unrelated", "note": "Hard negative: both connection failures."},
+    {"a": "infra-cert-expired-2", "b": "pay-stripe-timeout-3", "label": "unrelated", "note": "Hard negative: both outbound HTTPS errors."},
+    {"a": "infra-disk-full-1", "b": "infra-oom-1", "label": "unrelated", "note": "Hard negative: both Kubernetes node resource problems."},
+    {"a": "pay-stripe-timeout-2", "b": "fe-profile-undefined-2", "label": "unrelated", "note": "Easy negative."},
+    {"a": "auth-google-sso", "b": "infra-disk-full-2", "label": "unrelated", "note": "Easy negative."},
+    {"a": "notif-apns-token", "b": "db-pool-exhausted-1", "label": "unrelated", "note": "Easy negative."},
+    {"a": "fe-chunk-load", "b": "notif-smtp-auth-2", "label": "unrelated", "note": "Easy negative."},
+    {"a": "cache-redis-evictions-2", "b": "auth-jwt-expired-2", "label": "unrelated", "note": "Easy negative."},
+    {"a": "pay-jpy-rounding", "b": "infra-oom-1", "label": "unrelated", "note": "Easy negative."}
+  ]
+}

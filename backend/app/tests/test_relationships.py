@@ -187,3 +187,82 @@ def test_update_missing_relationship_returns_404(client: TestClient) -> None:
         "/api/relationships/999999", json={"relationship_type": "rejected"}
     )
     assert response.status_code == 404
+
+
+# --- model duplicate check -------------------------------------------------
+
+
+def _use_ai_stub(stub) -> None:
+    from app.services.ai_service import get_ai_service
+
+    app.dependency_overrides[get_ai_service] = lambda: stub
+
+
+def test_model_verdict_decides_suggestion_and_stores_reason(
+    client: TestClient, db_session: Session
+) -> None:
+    from app.tests.conftest import StubAIService
+
+    dup_id = _seed_incident(db_session, "Scores as related, model says duplicate")
+    unrelated_id = _seed_incident(db_session, "Scores as duplicate, model says unrelated")
+    stub = StubAIService(
+        verdicts={
+            dup_id: {"verdict": "duplicate", "reason": "Same Stripe timeouts."},
+            unrelated_id: {"verdict": "unrelated", "reason": "Different cause."},
+        }
+    )
+    _use_ai_stub(stub)
+    _override_finder(
+        [
+            SimpleNamespace(id=dup_id, similarity_score=0.62, classification="possibly_related"),
+            SimpleNamespace(id=unrelated_id, similarity_score=0.75, classification="likely_duplicate"),
+        ]
+    )
+
+    source_id = client.post("/api/incidents", json=INCIDENT_PAYLOAD).json()["id"]
+    rels = client.get(f"/api/incidents/{source_id}/relationships").json()
+
+    # The model's "unrelated" verdict means no suggestion is stored.
+    assert [r["matched_incident_id"] for r in rels] == [dup_id]
+    rel = rels[0]
+    assert rel["relationship_type"] == "suggested_duplicate"
+    assert rel["ai_model"] == "stub-check-model"
+    assert rel["ai_reason"] == "Same Stripe timeouts."
+    # Still needs a person to confirm it.
+    assert rel["confirmed_by_user"] is False
+
+
+def test_weak_matches_are_never_sent_to_the_model(
+    client: TestClient, db_session: Session
+) -> None:
+    from app.tests.conftest import StubAIService
+
+    weak_id = _seed_incident(db_session, "Weak")
+    stub = StubAIService(verdicts={})
+    _use_ai_stub(stub)
+    _override_finder(
+        [SimpleNamespace(id=weak_id, similarity_score=0.3, classification="weak_match")]
+    )
+
+    client.post("/api/incidents", json=INCIDENT_PAYLOAD)
+
+    assert stub.checked_ids == []
+
+
+def test_failed_model_check_falls_back_to_score(
+    client: TestClient, db_session: Session
+) -> None:
+    # The default client stub's check_duplicate raises (provider unavailable).
+    related_id = _seed_incident(db_session, "Related")
+    _override_finder(
+        [SimpleNamespace(id=related_id, similarity_score=0.62, classification="possibly_related")]
+    )
+
+    created = client.post("/api/incidents", json=INCIDENT_PAYLOAD)
+    assert created.status_code == 201
+    rels = client.get(f"/api/incidents/{created.json()['id']}/relationships").json()
+
+    assert len(rels) == 1
+    assert rels[0]["relationship_type"] == "suggested_related"
+    assert rels[0]["ai_model"] is None
+    assert rels[0]["ai_reason"] is None

@@ -15,10 +15,18 @@ from sqlalchemy.orm import Session
 from app.models.incident import Incident
 from app.schemas.incident import SimilarIncidentRead
 
-# Similarity thresholds (cosine similarity, where 1.0 is identical). Chosen as a
-# starting point and documented as experimental.
-LIKELY_DUPLICATE_THRESHOLD = 0.90
-POSSIBLY_RELATED_THRESHOLD = 0.80
+# Similarity thresholds (cosine similarity, where 1.0 is identical), calibrated
+# for text-embedding-3-small with the labeled eval (backend/evals). On that set
+# true duplicates scored 0.59-0.74 and unrelated pairs 0.29-0.59.
+#
+# POSSIBLY_RELATED_THRESHOLD is the candidate cut-off: anything at or above it
+# is sent to the model duplicate check (or, if that check fails, suggested on
+# score alone). Scores cannot separate duplicate from related, so
+# LIKELY_DUPLICATE_THRESHOLD is deliberately strict and only matters for the
+# score-only fallback and the "similar incidents" list.
+# Re-run scripts/run_duplicate_eval.py after changing the embedding model.
+LIKELY_DUPLICATE_THRESHOLD = 0.70
+POSSIBLY_RELATED_THRESHOLD = 0.58
 
 
 class IncidentNotFoundError(ValueError):

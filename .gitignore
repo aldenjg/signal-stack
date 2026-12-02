@@ -32,3 +32,6 @@ Thumbs.db
 
 # --- Docker ---
 *.pid
+
+# --- Evals ---
+backend/evals/.cache/
