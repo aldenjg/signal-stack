@@ -380,7 +380,7 @@ export default function IncidentDetail() {
 
         <div className="detail-col">
       {/* E. Relationships / human confirmation */}
-      <div className="card">
+      <div className="card rel-card">
         <h2>Relationships · human confirmation</h2>
         {relationshipsError && (
           <div className="error">{relationshipsError}</div>
@@ -396,7 +396,7 @@ export default function IncidentDetail() {
         {!relationshipsError &&
           relationships !== null &&
           relationships.length > 0 && (
-            <table className="table table-compact">
+            <table className="table table-compact rel-table">
               <thead>
                 <tr>
                   <th>Matched</th>
@@ -414,7 +414,7 @@ export default function IncidentDetail() {
                         #{rel.matched_incident_id}
                       </Link>
                     </td>
-                    <td>
+                    <td className="rel-type">
                       <RelationshipBadge value={rel.relationship_type} />
                       <div className="rel-reason">
                         {rel.ai_reason ? (
@@ -429,19 +429,19 @@ export default function IncidentDetail() {
                         )}
                       </div>
                     </td>
-                    <td>
+                    <td className="rel-score">
                       <span className="sim-pct">
                         {Math.round(rel.similarity_score * 100)}%
                       </span>
                     </td>
-                    <td>
+                    <td className="rel-confirmed">
                       {rel.confirmed_by_user ? (
                         <span className="badge status-resolved">yes</span>
                       ) : (
                         <span className="badge">no</span>
                       )}
                     </td>
-                    <td>
+                    <td className="rel-actions">
                       <div className="row-actions">
                         <button
                           className="button-sm"

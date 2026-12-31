@@ -836,6 +836,84 @@ h3 {
   letter-spacing: 0.04em;
 }
 
+/* The relationships card sits in the narrow sidebar on desktop and spans the
+   page below 1024px, so respond to the card's width, not the viewport's. When
+   the five columns don't fit, each row stacks: match details on one line, then
+   the reason, then the actions. */
+.rel-card {
+  container-type: inline-size;
+}
+@container (max-width: 640px) {
+  .rel-table,
+  .rel-table tbody {
+    display: block;
+  }
+  .rel-table {
+    border: none;
+    border-radius: 0;
+  }
+  .rel-table thead {
+    display: none;
+  }
+  .rel-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 0.75rem;
+    padding: 1rem 0;
+    border-top: 1px solid var(--border-soft);
+  }
+  .rel-table tbody tr:first-child {
+    padding-top: 0;
+    border-top: none;
+  }
+  .rel-table tbody tr:last-child {
+    padding-bottom: 0;
+  }
+  .rel-table tbody tr:hover {
+    background: none;
+  }
+  .rel-table td {
+    padding: 0;
+    border: none;
+  }
+  /* Let the badge and the reason take separate places in the row. */
+  .rel-table .rel-type {
+    display: contents;
+  }
+  .rel-table .rel-score,
+  .rel-table .rel-confirmed {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  /* Stand-ins for the hidden column headings. */
+  .rel-table .rel-score::before,
+  .rel-table .rel-confirmed::before {
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+  .rel-table .rel-score::before {
+    content: "Similarity";
+  }
+  .rel-table .rel-confirmed::before {
+    content: "Confirmed";
+  }
+  .rel-table .rel-reason {
+    order: 1;
+    flex-basis: 100%;
+    max-width: none;
+    margin-top: 0;
+  }
+  .rel-table .rel-actions {
+    order: 2;
+    flex-basis: 100%;
+  }
+  .rel-table .row-actions {
+    flex-direction: row;
+  }
+}
+
 /* ---------- Timeline ---------- */
 .timeline {
   list-style: none;
