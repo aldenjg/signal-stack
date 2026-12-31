@@ -1,0 +1,256 @@
+{
+  "model": "text-embedding-3-small",
+  "incidents": 29,
+  "pairs": 36,
+  "thresholds": {
+    "duplicate": 0.7,
+    "related": 0.58
+  },
+  "confusion": {
+    "duplicate": {
+      "duplicate": 2,
+      "related": 9,
+      "unrelated": 0
+    },
+    "related": {
+      "duplicate": 0,
+      "related": 5,
+      "unrelated": 2
+    },
+    "unrelated": {
+      "duplicate": 0,
+      "related": 1,
+      "unrelated": 17
+    }
+  },
+  "duplicate": {
+    "threshold": 0.7,
+    "precision": 1.0,
+    "recall": 0.18181818181818182,
+    "f1": 0.3076923076923077,
+    "tp": 2,
+    "fp": 0,
+    "fn": 9,
+    "tn": 25
+  },
+  "flagged": {
+    "threshold": 0.58,
+    "precision": 0.9411764705882353,
+    "recall": 0.8888888888888888,
+    "f1": 0.9142857142857143,
+    "tp": 16,
+    "fp": 1,
+    "fn": 2,
+    "tn": 17
+  },
+  "best_duplicate": {
+    "threshold": 0.58,
+    "precision": 0.6470588235294118,
+    "recall": 1.0,
+    "f1": 0.7857142857142858,
+    "tp": 11,
+    "fp": 6,
+    "fn": 0,
+    "tn": 19
+  },
+  "best_flagged": {
+    "threshold": 0.58,
+    "precision": 0.9411764705882353,
+    "recall": 0.8888888888888888,
+    "f1": 0.9142857142857143,
+    "tp": 16,
+    "fp": 1,
+    "fn": 2,
+    "tn": 17
+  },
+  "score_stats": {
+    "duplicate": {
+      "count": 11,
+      "minimum": 0.586367323630194,
+      "mean": 0.6504025033913261,
+      "maximum": 0.7359081028693986
+    },
+    "related": {
+      "count": 7,
+      "minimum": 0.5145503868351177,
+      "mean": 0.597081343795371,
+      "maximum": 0.6613828655471742
+    },
+    "unrelated": {
+      "count": 18,
+      "minimum": 0.2871907073285039,
+      "mean": 0.469024203920398,
+      "maximum": 0.5936070914800562
+    }
+  },
+  "duplicate_recall_at_5": 1.0,
+  "mistakes": [
+    {
+      "a": "infra-disk-full-1",
+      "b": "infra-disk-full-2",
+      "label": "duplicate",
+      "predicted": "related",
+      "score": 0.586367323630194
+    },
+    {
+      "a": "pay-stripe-timeout-2",
+      "b": "pay-stripe-timeout-3",
+      "label": "duplicate",
+      "predicted": "related",
+      "score": 0.5950278555335057
+    },
+    {
+      "a": "cache-redis-evictions-1",
+      "b": "cache-redis-evictions-2",
+      "label": "duplicate",
+      "predicted": "related",
+      "score": 0.604407897740644
+    },
+    {
+      "a": "infra-cert-expired-1",
+      "b": "infra-cert-expired-2",
+      "label": "duplicate",
+      "predicted": "related",
+      "score": 0.6266755219652077
+    },
+    {
+      "a": "notif-smtp-auth-1",
+      "b": "notif-smtp-auth-2",
+      "label": "duplicate",
+      "predicted": "related",
+      "score": 0.6296370479627779
+    },
+    {
+      "a": "db-pool-exhausted-2",
+      "b": "db-too-many-clients",
+      "label": "related",
+      "predicted": "unrelated",
+      "score": 0.5145503868351177
+    },
+    {
+      "a": "infra-oom-1",
+      "b": "infra-oom-2",
+      "label": "duplicate",
+      "predicted": "related",
+      "score": 0.6410775863288133
+    },
+    {
+      "a": "pay-stripe-timeout-1",
+      "b": "pay-stripe-timeout-3",
+      "label": "duplicate",
+      "predicted": "related",
+      "score": 0.6424690858089177
+    },
+    {
+      "a": "notif-smtp-auth-1",
+      "b": "notif-apns-token",
+      "label": "related",
+      "predicted": "unrelated",
+      "score": 0.5302477703675625
+    },
+    {
+      "a": "auth-jwt-expired-1",
+      "b": "auth-jwt-expired-2",
+      "label": "duplicate",
+      "predicted": "related",
+      "score": 0.6708001905416124
+    },
+    {
+      "a": "db-pool-exhausted-1",
+      "b": "db-migration-lock",
+      "label": "unrelated",
+      "predicted": "related",
+      "score": 0.5936070914800562
+    },
+    {
+      "a": "pay-stripe-timeout-1",
+      "b": "pay-stripe-timeout-2",
+      "label": "duplicate",
+      "predicted": "related",
+      "score": 0.6934612054834133
+    }
+  ],
+  "duplicate_check": {
+    "model": "gpt-5.4-mini",
+    "candidate_threshold": 0.58,
+    "pairs": 36,
+    "checked": 17,
+    "confusion": {
+      "duplicate": {
+        "duplicate": 11,
+        "related": 0,
+        "unrelated": 0
+      },
+      "related": {
+        "duplicate": 1,
+        "related": 2,
+        "unrelated": 4
+      },
+      "unrelated": {
+        "duplicate": 0,
+        "related": 0,
+        "unrelated": 18
+      }
+    },
+    "duplicate": {
+      "precision": 0.9166666666666666,
+      "recall": 1.0,
+      "f1": 0.9565217391304348,
+      "tp": 11,
+      "fp": 1,
+      "fn": 0,
+      "tn": 24
+    },
+    "flagged": {
+      "precision": 1.0,
+      "recall": 0.7777777777777778,
+      "f1": 0.8750000000000001,
+      "tp": 14,
+      "fp": 0,
+      "fn": 4,
+      "tn": 18
+    },
+    "mistakes": [
+      {
+        "a": "pay-stripe-timeout-1",
+        "b": "pay-webhook-signature",
+        "label": "related",
+        "predicted": "unrelated",
+        "score": 0.6354711310585107,
+        "reason": "Both reports involve payments-api in production, but they describe different failure modes and root causes: Incident A is checkout 500s caused by timeouts calling Stripe API, while Incident B is webhook rejections caused by signature verification failures after a signing secret rotation. They share a service and vendor but not the same underlying problem."
+      },
+      {
+        "a": "db-pool-exhausted-2",
+        "b": "db-too-many-clients",
+        "label": "related",
+        "predicted": "unrelated",
+        "score": 0.5145503868351177,
+        "reason": null
+      },
+      {
+        "a": "auth-jwt-expired-2",
+        "b": "auth-clock-skew",
+        "label": "related",
+        "predicted": "duplicate",
+        "score": 0.6042266790943063,
+        "reason": "Both reports point to token validation failures in auth-service caused by time skew/clock issues: A sees tokens rejected as expired immediately after login, while B shows one auth-service node with a fast clock causing JWT time-based validation errors. The symptoms differ, but the underlying root cause is inconsistent server time affecting token validity checks."
+      },
+      {
+        "a": "notif-smtp-auth-1",
+        "b": "notif-apns-token",
+        "label": "related",
+        "predicted": "unrelated",
+        "score": 0.5302477703675625,
+        "reason": null
+      },
+      {
+        "a": "cache-redis-evictions-1",
+        "b": "cache-redis-refused",
+        "label": "related",
+        "predicted": "unrelated",
+        "score": 0.6073384806260581,
+        "reason": "Incident A is a production cache-capacity issue: Redis hit maxmemory, started evicting keys, and cache hit rate collapsed after larger product image metadata was added. Incident B is a staging connectivity failure after a cluster rebuild, with connection refused; the root causes are different."
+      }
+    ]
+  }
+}

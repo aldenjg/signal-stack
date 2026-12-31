@@ -34,13 +34,30 @@ class StubAIService:
     no API key is required.
     """
 
-    def __init__(self, vector: list[float] | None = None) -> None:
+    duplicate_check_model = "stub-check-model"
+
+    def __init__(
+        self,
+        vector: list[float] | None = None,
+        verdicts: dict[int, dict] | None = None,
+    ) -> None:
         self.vector = vector or [0.01] * EMBEDDING_DIMENSION
+        # Duplicate-check results keyed by candidate incident id. When None,
+        # check_duplicate fails like an unavailable provider, so suggestions
+        # fall back to the similarity-score classification.
+        self.verdicts = verdicts
+        self.checked_ids: list[int] = []
 
     def generate_embedding(self, text: str) -> list[float]:
         if not text or not text.strip():
             raise ValueError("Cannot generate an embedding for empty text.")
         return self.vector
+
+    def check_duplicate(self, incident, candidate) -> dict:
+        self.checked_ids.append(candidate.id)
+        if self.verdicts is None:
+            raise RuntimeError("Duplicate check unavailable (stub).")
+        return self.verdicts[candidate.id]
 
 
 @pytest.fixture

@@ -116,13 +116,23 @@ See [docs/architecture.md](docs/architecture.md) for request flows and the data 
    vector is stored in the `incidents.embedding` pgvector column.
 3. A new/queried incident is compared against all other embedded incidents using
    **cosine distance** (`embedding <=> :vec`); similarity = `1 - distance`.
-4. Matches are classified by threshold (chosen experimentally):
-   - `>= 0.90` → `likely_duplicate`
-   - `0.80–0.89` → `possibly_related`
-   - `< 0.80` → `weak_match`
-5. `likely_duplicate` and `possibly_related` matches are **persisted as
-   suggestions** (`suggested_duplicate` / `suggested_related`); `weak_match` is
-   ignored.
+4. Matches are classified by threshold, calibrated with the labeled eval for
+   `text-embedding-3-small`:
+   - `>= 0.70` → `likely_duplicate`
+   - `0.58–0.69` → `possibly_related`
+   - `< 0.58` → `weak_match`
+5. **Model duplicate check.** Every match at or above `0.58` is a candidate.
+   Each candidate is sent with the new incident to a chat model
+   (`DUPLICATE_CHECK_MODEL`), which returns strict JSON: a short `reason`, then a
+   verdict of `duplicate`, `related` or `unrelated`. The eval showed embedding
+   scores cannot tell duplicates from related incidents (their score ranges
+   overlap), but the model can.
+6. `duplicate` and `related` verdicts are **persisted as suggestions**
+   (`suggested_duplicate` / `suggested_related`) with the model's reason, which
+   the incident page shows next to the confirm/reject buttons. `unrelated`
+   verdicts are not stored. If the model check fails, the score classification
+   is used instead, so a provider outage never hides a match. A person still
+   confirms every suggestion.
 
 ## How AI Triage Works
 
@@ -157,9 +167,11 @@ signal-stack/
 │   │   ├── schemas/        # Pydantic request/response models
 │   │   ├── routers/        # incidents, relationships, dashboard, health
 │   │   ├── services/       # ai, embedding, similarity, relationship, triage, event, dashboard
+│   │   ├── evals/          # duplicate-detection eval (scoring, metrics, report)
 │   │   └── tests/          # pytest
-│   ├── alembic/            # Migrations (0001–0005)
-│   └── scripts/            # seed_similarity_demo.py (dev pgvector check)
+│   ├── alembic/            # Migrations (0001–0006)
+│   ├── evals/              # labeled eval dataset (duplicate_pairs.json)
+│   └── scripts/            # seed_similarity_demo.py, run_duplicate_eval.py
 ├── frontend/               # React + TS + Vite
 │   └── src/
 │       ├── api/            # client + types
@@ -222,6 +234,7 @@ The Vite dev server proxies `/api` to the backend (`BACKEND_URL`, default
 | `OPENAI_API_KEY`    | backend  | _(empty)_                       | Required to create incidents (embeddings) and run triage  |
 | `EMBEDDING_MODEL`   | backend  | `text-embedding-3-small`        | Embedding model (output size must be 1536)                |
 | `TRIAGE_MODEL`      | backend  | `gpt-5.4-mini`                  | Chat model for triage                                     |
+| `DUPLICATE_CHECK_MODEL` | backend | `gpt-5.4-mini`              | Chat model that decides duplicate / related / unrelated   |
 | `ENVIRONMENT`       | backend  | `development`                   | Environment label                                         |
 | `FRONTEND_URL`      | backend  | `http://localhost:5173`         | CORS allow-origin(s), comma-separated                     |
 | `BACKEND_URL`       | frontend | `http://localhost:8000`         | Vite dev-server proxy target                              |
@@ -247,7 +260,7 @@ and adds the `incidents.embedding` column.
 
 ```bash
 cd backend
-pytest                         # 80 tests; runs on in-memory SQLite, no OpenAI calls
+pytest                         # 116 tests; runs on in-memory SQLite, no OpenAI calls
 ```
 
 Tests never call the real OpenAI API (the AI service is stubbed/mocked) and
@@ -270,13 +283,56 @@ and prints the matches with similarity scores and classifications. Demo records
 are marked `reporter="seed-script"` and cleared on each run. Not part of
 production startup; no tests depend on it.
 
+## Evaluating Duplicate Detection
+
+`backend/evals/duplicate_pairs.json` is a hand-labeled set of incidents and
+pairs, each marked `duplicate`, `related` or `unrelated`. It deliberately
+includes **hard negatives** (same service or same error text, different cause)
+and **hard positives** (same root cause, different wording or reporting
+service). The eval runs the app's own pipeline (`build_combined_text` →
+embedding → cosine similarity → thresholds) over every pair and reports:
+
+- score distribution per label, which shows whether a threshold *can* separate them
+- a confusion matrix and precision/recall/F1 at the current thresholds
+- a threshold sweep with the best duplicate and "flagged" (duplicate + related) cut-offs
+- duplicate recall@k: how often the true duplicate appears in the top-k similar list
+- the misclassified pairs, worst first
+
+```bash
+cd backend
+python scripts/run_duplicate_eval.py              # real embeddings (needs OPENAI_API_KEY)
+python scripts/run_duplicate_eval.py --check      # + the model duplicate check on candidates
+python scripts/run_duplicate_eval.py --offline    # word-overlap baseline, no API calls
+python scripts/run_duplicate_eval.py --check --json evals/results/<name>.json
+```
+
+`--check` runs the app's full pipeline (candidates ≥ the threshold → model
+verdict) and reports it alongside the embedding-only numbers. On the current
+dataset, with `text-embedding-3-small` and `gpt-5.4-mini`:
+
+| | Duplicate precision | Duplicate recall | Flagged precision | Flagged recall |
+|---|---|---|---|---|
+| Embeddings, old thresholds (0.90 / 0.80) | – (nothing flagged) | 0.00 | – | 0.00 |
+| Embeddings, best single threshold (0.58) | 0.65 | 1.00 | 0.94 | 0.89 |
+| Embeddings ≥ 0.58 + model check | **0.92** | **1.00** | **1.00** | 0.78 |
+
+The model check removes almost all false duplicates. It is stricter about
+`related` than the human labels; most misses are related pairs it called
+unrelated.
+
+Embeddings and model checks are cached in `backend/evals/.cache/`
+(gitignored), so re-runs only pay for new or edited incidents or prompts. No database is needed. To change
+embedding models, set `EMBEDDING_MODEL` and re-run; save each run with `--json`
+to compare. The dataset grows best from real incidents: when a reviewer
+confirms or rejects a suggestion in the app, that is a new labeled pair.
+
 ## Known Limitations
 
 - **No authentication / multi-tenancy** — single shared workspace.
 - **Synchronous AI calls** — embedding/triage happen inline in the request; a
   slow provider slows the request, and there is no retry/queue.
-- **Heuristic thresholds** — similarity cut-offs are hand-tuned, not learned,
-  and there is no labeled evaluation set yet.
+- **Heuristic thresholds** — similarity cut-offs are hand-tuned, not learned.
+  The labeled eval set is small and synthetic, so treat its numbers as a guide.
 - **Single provider** — OpenAI only (kept behind a service class so it can be
   swapped).
 - **Brute-force vector search** — no ANN index (e.g. HNSW/IVFFlat) yet; fine for

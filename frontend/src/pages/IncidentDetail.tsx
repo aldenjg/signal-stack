@@ -416,6 +416,18 @@ export default function IncidentDetail() {
                     </td>
                     <td>
                       <RelationshipBadge value={rel.relationship_type} />
+                      <div className="rel-reason">
+                        {rel.ai_reason ? (
+                          <>
+                            {rel.ai_reason}
+                            <span className="rel-source" title={rel.ai_model ?? ""}>
+                              Model check
+                            </span>
+                          </>
+                        ) : (
+                          <span className="rel-source">Similarity score only</span>
+                        )}
+                      </div>
                     </td>
                     <td>
                       <span className="sim-pct">

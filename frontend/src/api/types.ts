@@ -97,6 +97,9 @@ export interface RelationshipRead {
   similarity_score: number;
   relationship_type: RelationshipType;
   confirmed_by_user: boolean;
+  // Model that decided the suggestion and its reason; null = score only.
+  ai_model: string | null;
+  ai_reason: string | null;
   created_at: string;
 }
 

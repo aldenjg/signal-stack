@@ -38,8 +38,54 @@ TRIAGE_SYSTEM_PROMPT = (
 )
 
 
+# --- Duplicate check ---------------------------------------------------------
+# Vector search finds candidates; this model check decides duplicate vs related
+# vs unrelated for each one. Embedding scores alone cannot separate duplicates
+# from related incidents (see backend/evals and README "Evaluating Duplicate
+# Detection").
+
+ALLOWED_VERDICTS = ("duplicate", "related", "unrelated")
+
+DUPLICATE_CHECK_SYSTEM_PROMPT = (
+    "You compare two engineering incident reports and decide how they relate.\n\n"
+    "- duplicate: both reports describe the same underlying problem with the "
+    "same root cause, even if they are worded differently, reported from "
+    "different services, or describe different symptoms of it. They should "
+    "be merged.\n"
+    "- related: different problems that share a dependency, subsystem or "
+    "failure pattern, so one would help investigate the other.\n"
+    "- unrelated: no useful connection. Sharing a service name, an error "
+    "class, or generic words like 'timeout' is not enough on its own.\n\n"
+    "Judge root cause, not wording. Do not invent facts. In 'reason', give one "
+    "or two sentences naming the evidence, then choose the verdict."
+)
+
+# Strict JSON schema: the API guarantees the shape. "reason" comes first so the
+# model states its evidence before committing to a verdict.
+_DUPLICATE_CHECK_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "duplicate_check",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "reason": {"type": "string"},
+                "verdict": {"type": "string", "enum": list(ALLOWED_VERDICTS)},
+            },
+            "required": ["reason", "verdict"],
+            "additionalProperties": False,
+        },
+    },
+}
+
+# Long logs/stack traces are cut so a single noisy incident can't blow up the
+# prompt; the first lines carry most of the signal.
+_MAX_FIELD_CHARS = 2000
+
+
 class AIService:
-    """Wraps the embedding (and, later, triage) AI calls."""
+    """Wraps the embedding, duplicate-check and triage AI calls."""
 
     def __init__(
         self,
@@ -51,6 +97,7 @@ class AIService:
         self.embedding_model = self._settings.embedding_model
         self.embedding_dimension = EMBEDDING_DIMENSION
         self.triage_model = self._settings.triage_model
+        self.duplicate_check_model = self._settings.duplicate_check_model
 
     @property
     def client(self) -> Any:
@@ -82,6 +129,71 @@ class AIService:
                 f"{self.embedding_dimension}, got {len(vector)}."
             )
         return vector
+
+    def check_duplicate(self, incident: Any, candidate: Any) -> dict:
+        """Decide whether ``candidate`` duplicates or relates to ``incident``.
+
+        Returns {"verdict": "duplicate" | "related" | "unrelated",
+        "reason": str}. Raises ValueError if the response fails validation.
+        """
+        response = self.client.chat.completions.create(
+            model=self.duplicate_check_model,
+            response_format=_DUPLICATE_CHECK_FORMAT,
+            messages=self.build_duplicate_check_messages(incident, candidate),
+        )
+        content = response.choices[0].message.content
+        return self._parse_duplicate_check(content)
+
+    @staticmethod
+    def build_duplicate_check_messages(incident: Any, candidate: Any) -> list[dict]:
+        """Chat messages for a duplicate check (also used as an eval cache key)."""
+        user_prompt = (
+            AIService._format_incident("Incident A (new report)", incident)
+            + "\n\n"
+            + AIService._format_incident("Incident B (existing report)", candidate)
+        )
+        return [
+            {"role": "system", "content": DUPLICATE_CHECK_SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ]
+
+    @staticmethod
+    def _format_incident(heading: str, incident: Any) -> str:
+        def field(value: Any) -> str:
+            text = getattr(value, "value", value)  # enums -> their string value
+            if text is None or not str(text).strip():
+                return "N/A"
+            text = str(text).strip()
+            if len(text) > _MAX_FIELD_CHARS:
+                text = text[:_MAX_FIELD_CHARS] + " …[truncated]"
+            return text
+
+        return (
+            f"## {heading}\n"
+            f"Title: {field(incident.title)}\n"
+            f"Service: {field(incident.service_name)}\n"
+            f"Environment: {field(incident.environment)}\n"
+            f"Description: {field(incident.description)}\n"
+            f"Logs: {field(incident.logs)}\n"
+            f"Stack Trace: {field(incident.stack_trace)}"
+        )
+
+    @staticmethod
+    def _parse_duplicate_check(content: Any) -> dict:
+        # The API enforces the schema, but validate anyway: mocks, refusals and
+        # other providers can still return something else.
+        try:
+            data = json.loads(content)
+        except (TypeError, json.JSONDecodeError) as exc:
+            raise ValueError("Duplicate check did not return valid JSON.") from exc
+        if not isinstance(data, dict):
+            raise ValueError("Duplicate check JSON must be an object.")
+        if data.get("verdict") not in ALLOWED_VERDICTS:
+            raise ValueError(f"Invalid duplicate verdict: {data.get('verdict')!r}.")
+        reason = data.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("Duplicate check reason must be a non-empty string.")
+        return {"verdict": data["verdict"], "reason": reason.strip()}
 
     def generate_triage_summary(
         self, incident: Any, similar_incidents: Any | None = None

@@ -60,10 +60,12 @@ def create_incident(
             detail="Failed to generate incident embedding.",
         ) from exc
 
-    # Find nearest incidents and persist suggestions for strong matches
-    # (weak_match results are ignored by the relationship service).
+    # Find nearest incidents; candidates above the threshold go through the
+    # model duplicate check before being stored as suggestions.
     similar = find_similar(db, incident.id, limit=SUGGESTION_SEARCH_LIMIT)
-    relationship_service.create_similarity_suggestions(db, incident.id, similar)
+    relationship_service.create_similarity_suggestions(
+        db, incident.id, similar, checker=ai_service
+    )
     return incident
 
 
