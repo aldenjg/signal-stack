@@ -2,7 +2,8 @@
 
 SignalStack is a three-tier application: a React + TypeScript frontend, a
 FastAPI backend, and a Postgres database with the pgvector extension. The
-backend talks to an external AI provider (OpenAI) for embeddings and triage.
+backend talks to an external AI provider (OpenAI) for embeddings, duplicate
+checks and triage.
 
 ```mermaid
 flowchart TD
@@ -23,6 +24,9 @@ flowchart TD
 
     UI -->|REST /api| API
     API --> Services
+    INC --> AI
+    REL --> AI
+    TRI --> AI
     AI --> OPENAI
     INC --> DB
     SIM --> DB
@@ -53,13 +57,15 @@ A router / service / schema / model split:
   `relationships`, `dashboard`, `health`.
 - **services/** — business logic. AI provider access stays behind service
   classes so the app is not coupled to one vendor and is easy to mock:
-  - `ai_service` — embeddings + structured triage (the only OpenAI caller).
+  - `ai_service` — embeddings, model duplicate check and structured triage (the
+    only OpenAI caller).
   - `embedding_service` — embed/store helper.
   - `incident_service` — incident CRUD, weighted `combined_text`, atomic
     create-with-embedding.
   - `similarity_service` — pgvector nearest-neighbor query + threshold
     classification.
-  - `relationship_service` — persist/confirm/reject suggestions.
+  - `relationship_service` — run the model duplicate check on candidates, then
+    persist/confirm/reject suggestions.
   - `triage_service` — orchestrate triage generation + storage.
   - `event_service` — timeline events.
   - `dashboard_service` — aggregate read queries.
@@ -68,24 +74,24 @@ A router / service / schema / model split:
 
 ### API surface (all under `/api`)
 
-| Method | Path                                   | Purpose                              |
-| ------ | -------------------------------------- | ------------------------------------ |
-| GET    | `/health`                              | Liveness                             |
-| POST   | `/incidents`                           | Create incident (embeds + suggests)  |
-| GET    | `/incidents`                           | List incidents                       |
-| GET    | `/incidents/{id}`                      | Get one incident                     |
-| PATCH  | `/incidents/{id}`                      | Update (e.g. status/severity)        |
-| DELETE | `/incidents/{id}`                      | Delete                               |
-| GET    | `/incidents/{id}/similar`              | Nearest incidents (pgvector)         |
-| GET    | `/incidents/{id}/relationships`        | Persisted relationships              |
-| POST   | `/incidents/{id}/analyze`              | Generate + store triage              |
-| GET    | `/incidents/{id}/triage`               | Latest triage (404 if none)          |
-| GET    | `/incidents/{id}/events`               | Timeline (oldest → newest)           |
-| PATCH  | `/relationships/{id}`                  | Confirm/reject a relationship        |
-| GET    | `/dashboard/summary`                   | Summary counts                       |
-| GET    | `/dashboard/incidents-by-service`      | Counts grouped by service            |
-| GET    | `/dashboard/incidents-by-severity`     | Counts grouped by severity           |
-| GET    | `/dashboard/recent`                    | Latest 5 incidents                   |
+| Method | Path                               | Purpose                                 |
+| ------ | ---------------------------------- | --------------------------------------- |
+| GET    | `/health`                          | Liveness                                |
+| POST   | `/incidents`                       | Create incident (embed, check, suggest) |
+| GET    | `/incidents`                       | List incidents                          |
+| GET    | `/incidents/{id}`                  | Get one incident                        |
+| PATCH  | `/incidents/{id}`                  | Update (e.g. status/severity)           |
+| DELETE | `/incidents/{id}`                  | Delete                                  |
+| GET    | `/incidents/{id}/similar`          | Nearest incidents (pgvector)            |
+| GET    | `/incidents/{id}/relationships`    | Persisted relationships                 |
+| POST   | `/incidents/{id}/analyze`          | Generate + store triage                 |
+| GET    | `/incidents/{id}/triage`           | Latest triage (404 if none)             |
+| GET    | `/incidents/{id}/events`           | Timeline (oldest → newest)              |
+| PATCH  | `/relationships/{id}`              | Confirm/reject a relationship           |
+| GET    | `/dashboard/summary`               | Summary counts                          |
+| GET    | `/dashboard/incidents-by-service`  | Counts grouped by service               |
+| GET    | `/dashboard/incidents-by-severity` | Counts grouped by severity              |
+| GET    | `/dashboard/recent`                | Latest 5 incidents                      |
 
 ## Request flow: create an incident
 
@@ -110,14 +116,30 @@ sequenceDiagram
     API->>SIM: find_similar_incidents(id)
     SIM->>DB: nearest neighbors (cosine)
     SIM-->>API: classified matches
-    API->>REL: create_similarity_suggestions(strong matches)
-    REL->>DB: INSERT suggestions
+    API->>REL: create_similarity_suggestions(matches)
+    loop each match scoring 0.58 or higher
+        REL->>AI: check_duplicate(incident, candidate)
+        AI-->>REL: reason + verdict
+    end
+    REL->>DB: INSERT duplicate and related suggestions
     REL->>EVT: duplicate_suggested (per suggestion)
     API-->>UI: 201 IncidentRead
 ```
 
 The embedding is generated **before** the incident is committed, so a failed
 embedding persists nothing (atomic create → clear `502`).
+
+The model duplicate check decides what is stored:
+
+- `duplicate` and `related` verdicts become suggestions, saved with the model
+  name and its reason.
+- `unrelated` verdicts store nothing.
+- If a check fails, that candidate falls back to its similarity score (0.70 or
+  higher suggests a duplicate, otherwise related), so a provider outage never
+  hides a match.
+
+The five nearest incidents are considered, so creating an incident makes at most
+five checks. They run one after another inside the request.
 
 ## Request flow: similarity detection
 
@@ -132,10 +154,14 @@ sequenceDiagram
     API->>SIM: find_similar_incidents(id, limit=5)
     SIM->>DB: SELECT ... ORDER BY embedding <=> :vec LIMIT 5
     DB-->>SIM: nearest rows + cosine distance
-    SIM->>SIM: score = 1 - distance; classify by threshold
+    SIM->>SIM: score = 1 - distance, then classify
     SIM-->>API: list[SimilarIncidentRead]
     API-->>UI: 200 (404 if missing, 409 if not embedded)
 ```
+
+This list is classified by score alone and doesn't call the model. A match can
+therefore show as `possibly_related` here while its stored relationship is a
+suggested duplicate.
 
 ## Request flow: triage generation
 
@@ -193,6 +219,8 @@ erDiagram
         float similarity_score
         enum relationship_type
         bool confirmed_by_user
+        string ai_model "nullable"
+        text ai_reason "nullable"
         datetime created_at
     }
     triage_results {
@@ -219,10 +247,12 @@ erDiagram
 - **incident_similarities** — suggested/confirmed relationships
   (`suggested_duplicate`, `suggested_related`, `confirmed_duplicate`, `related`,
   `rejected`) with a `confirmed_by_user` flag for the human-in-the-loop step.
+  `ai_model` and `ai_reason` record the model check, and are null when the
+  suggestion came from the similarity score alone.
 - **triage_results** — one row per AI triage run; the latest is returned.
 - **incident_events** — append-only timeline (`incident_created`,
   `embedding_generated`, `duplicate_suggested`, `marked_duplicate`,
   `marked_related`, `relationship_rejected`, `triage_generated`,
   `status_changed`).
 
-Schema is managed by Alembic migrations `0001`–`0005`.
+Schema is managed by Alembic migrations `0001`–`0006`.
